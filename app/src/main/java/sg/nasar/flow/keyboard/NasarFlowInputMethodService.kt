@@ -30,6 +30,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import sg.nasar.flow.MainActivity
 import sg.nasar.flow.engine.TranscriptionEngine
@@ -92,6 +93,15 @@ class NasarFlowInputMethodService :
     // of whether anything in the tree actually calls viewModel().
     private var micState by mutableStateOf(MicUiState.IDLE)
     private var listeningSeconds by mutableIntStateOf(0)
+
+    // The lifecycleScope.launch job backing whichever of onMicTapToStart()/
+    // stopListeningAndTranscribe() is currently in flight, if any. lifecycleScope only cancels on
+    // full Service destruction (onDestroy) - but the keyboard can be hidden/dismissed (
+    // onFinishInputView) or switched away from a text field without the Service dying, and a
+    // transcription that finishes AFTER that point must not still commitText() into whatever
+    // happens to be focused by then. resetMicState() cancels this unconditionally so that can't
+    // happen - see its doc comment.
+    private var activeJob: Job? = null
 
     // Still a plain Handler for the once-a-second "Listening... Ns" tick, not a coroutine -
     // Handler.postDelayed is the simplest fit for "run this once a second" and there's no reason
@@ -200,7 +210,7 @@ class NasarFlowInputMethodService :
             requestRecordAudioPermission()
             return
         }
-        lifecycleScope.launch {
+        activeJob = lifecycleScope.launch {
             val readyState = TranscriptionEngine.prepare(applicationContext)
             // prepare() suspends (disk + possibly a first-ever native model load), during which
             // the user may have already dismissed the keyboard or moved to a different field -
@@ -239,7 +249,7 @@ class NasarFlowInputMethodService :
     private fun stopListeningAndTranscribe() {
         handler.removeCallbacks(tickRunnable)
         micState = MicUiState.TRANSCRIBING
-        lifecycleScope.launch {
+        activeJob = lifecycleScope.launch {
             val result = TranscriptionEngine.stopAndTranscribe()
             result.onSuccess { text ->
                 if (text.isNotBlank()) currentInputConnection?.commitText(text, 1)
@@ -251,8 +261,21 @@ class NasarFlowInputMethodService :
         }
     }
 
+    /**
+     * Unconditionally cancels [activeJob] - covers both mid-recording (nothing captured has been
+     * transcribed yet, so [TranscriptionEngine.cancelRecording] below also applies) AND
+     * mid-transcription (a decode already in flight when the keyboard is dismissed/switched away
+     * from). Without this, a transcription that finishes after the keyboard is gone would still
+     * run its `onSuccess` continuation and `commitText()` into whatever `currentInputConnection`
+     * happens to be at that later point - possibly a different field, or a different app entirely,
+     * not the one the user actually dictated into. Cancelling a coroutine that's already on its
+     * last line (the common case: this runs as part of stopListeningAndTranscribe's own job
+     * finishing normally) is a harmless no-op - there's nothing left in it to interrupt.
+     */
     private fun resetMicState() {
         handler.removeCallbacksAndMessages(null)
+        activeJob?.cancel()
+        activeJob = null
         if (micState == MicUiState.LISTENING) {
             // The keyboard is going away (or switching to a new text field) mid-recording -
             // abandon whatever's been captured so far rather than leaving AudioRecord/the mic
