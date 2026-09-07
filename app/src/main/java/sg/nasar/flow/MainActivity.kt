@@ -126,6 +126,7 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
     ) { granted ->
         hasMicPermission = granted
         if (granted) {
+            transcript = ""
             recordingState = RecordingUiState.RECORDING
             TranscriptionEngine.startRecording()
         }
@@ -154,6 +155,7 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
                 if (!hasMicPermission) {
                     permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 } else {
+                    transcript = ""
                     recordingState = RecordingUiState.RECORDING
                     TranscriptionEngine.startRecording()
                 }
