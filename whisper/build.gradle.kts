@@ -2,7 +2,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
+    // No org.jetbrains.kotlin.android plugin here either - AGP 9.0+'s built-in Kotlin
+    // support (default-on) compiles WhisperBridge.kt without it. See app/build.gradle.kts.
 }
 
 android {

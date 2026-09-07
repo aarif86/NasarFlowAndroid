@@ -2,7 +2,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
+    // No org.jetbrains.kotlin.android plugin: AGP 9.0+ compiles Kotlin via its own
+    // built-in Kotlin support (enabled by default) and errors if that plugin is
+    // still applied. See https://kotl.in/gradle/agp-built-in-kotlin.
     alias(libs.plugins.kotlin.compose)
 }
 
