@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -22,12 +23,16 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ServiceLifecycleDispatcher
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlinx.coroutines.launch
+import sg.nasar.flow.MainActivity
+import sg.nasar.flow.engine.TranscriptionEngine
 
 /**
  * Nasar Flow's custom keyboard (IME) skeleton.
@@ -88,11 +93,13 @@ class NasarFlowInputMethodService :
     private var micState by mutableStateOf(MicUiState.IDLE)
     private var listeningSeconds by mutableIntStateOf(0)
 
-    // A plain Handler, not a coroutine, deliberately: nothing else in this codebase pulls in
-    // kotlinx-coroutines yet, and this only needs "run this once-a-second" / "run this once,
-    // later" - Handler.postDelayed does that with zero new dependencies. Revisit once
-    // WhisperBridge's real (presumably suspend/blocking, off-main-thread) transcribe() call
-    // replaces the fake delay in stopListeningAndFakeTranscribe().
+    // Still a plain Handler for the once-a-second "Listening... Ns" tick, not a coroutine -
+    // Handler.postDelayed is the simplest fit for "run this once a second" and there's no reason
+    // to route that through kotlinx-coroutines too now that the dependency exists. The actual
+    // recording/transcription calls below (onMicTapToStart, stopListeningAndTranscribe) DO use
+    // lifecycleScope (androidx.lifecycle:lifecycle-runtime-ktx, already a dependency), since those
+    // need a suspend call chain (TranscriptionEngine.prepare/stopAndTranscribe) rather than a
+    // fire-and-forget delayed callback.
     private val handler = Handler(Looper.getMainLooper())
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -161,7 +168,11 @@ class NasarFlowInputMethodService :
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
+        // resetMicState() also cancels any in-flight recording via TranscriptionEngine - a
+        // defensive no-op if nothing is recording, but a real cleanup if the whole Service is
+        // being torn down mid-listen (e.g. the user switched to a different keyboard app) without
+        // onFinishInputView having already run.
+        resetMicState()
         lifecycleDispatcher.onServicePreSuperOnDestroy()
         super.onDestroy()
     }
@@ -170,48 +181,84 @@ class NasarFlowInputMethodService :
 
     private fun onMicClick() {
         when (micState) {
-            MicUiState.IDLE -> startListening()
-            MicUiState.LISTENING -> stopListeningAndFakeTranscribe()
+            MicUiState.IDLE -> onMicTapToStart()
+            MicUiState.LISTENING -> stopListeningAndTranscribe()
             MicUiState.TRANSCRIBING -> Unit // mid-transcription taps are ignored
         }
     }
 
-    private fun startListening() {
+    /**
+     * Gates on both preconditions a real recording needs before actually starting one:
+     * `RECORD_AUDIO` (see [requestRecordAudioPermission]) and a loaded whisper.cpp model (see
+     * [TranscriptionEngine.prepare]). `prepare()` is cheap to call on every single tap - it
+     * short-circuits immediately once a model is already loaded in this process (see that
+     * function's doc comment), so this is not re-verifying a 190MB checksum every time the mic is
+     * tapped, only the first time in a given process's lifetime.
+     */
+    private fun onMicTapToStart() {
         if (!hasRecordAudioPermission()) {
             requestRecordAudioPermission()
             return
         }
+        lifecycleScope.launch {
+            val readyState = TranscriptionEngine.prepare(applicationContext)
+            // prepare() suspends (disk + possibly a first-ever native model load), during which
+            // the user may have already dismissed the keyboard or moved to a different field -
+            // isInputViewShown() re-checks that this tap is still relevant before acting on it,
+            // so a slow first prepare() can't start a recording (or pop a Toast/Activity) after
+            // the keyboard it was requested from is already gone.
+            if (!isInputViewShown()) return@launch
+            when (readyState) {
+                TranscriptionEngine.ReadyState.Ready -> startListening()
+                else -> {
+                    // Not downloaded yet, or failed to load - a 190MB download has no business
+                    // starting from inside the keyboard's own process. Hand off to MainActivity
+                    // instead, same idea as MicPermissionActivity's hand-off above, just for a
+                    // different missing precondition (model on disk, not a runtime permission).
+                    Toast.makeText(
+                        this@NasarFlowInputMethodService,
+                        "Download the Nasar Flow model in the app first, then come back here.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    startActivity(
+                        Intent(this@NasarFlowInputMethodService, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+        }
+    }
+
+    private fun startListening() {
         listeningSeconds = 0
         micState = MicUiState.LISTENING
         handler.postDelayed(tickRunnable, 1_000L)
-
-        // TODO(whisper-bridge): sg.nasar.flow.whisper.WhisperBridge doesn't exist yet - a
-        // sibling agent is building the ":whisper" module in parallel. Once it lands, start real
-        // capture here (e.g. an AudioRecord-backed recorder feeding a 16kHz mono PCM buffer,
-        // which is what whisper.cpp expects) instead of just running the on-screen timer.
+        TranscriptionEngine.startRecording()
     }
 
-    private fun stopListeningAndFakeTranscribe() {
+    private fun stopListeningAndTranscribe() {
         handler.removeCallbacks(tickRunnable)
         micState = MicUiState.TRANSCRIBING
-
-        // TODO(whisper-bridge): replace this fake delay + placeholder insert with the real call
-        // chain once WhisperBridge exists, roughly:
-        //   val audio = recorder.stop()                          // captured while LISTENING
-        //   WhisperBridge.init(this, modelPath)                  // once, not per utterance
-        //   val text = WhisperBridge.transcribe(audio)
-        //   WhisperBridge.free()
-        //   currentInputConnection?.commitText(text, 1)
-        // init/transcribe/free are the brief's best guess at WhisperBridge's shape, not a
-        // confirmed API - reconcile the exact names/signatures once that module actually lands.
-        handler.postDelayed({
-            currentInputConnection?.commitText(PLACEHOLDER_TRANSCRIPT, 1)
+        lifecycleScope.launch {
+            val result = TranscriptionEngine.stopAndTranscribe()
+            result.onSuccess { text ->
+                if (text.isNotBlank()) currentInputConnection?.commitText(text, 1)
+            }
+            // A failure (e.g. native transcription threw) is deliberately silent beyond this -
+            // no crash, nothing inserted, the user can just tap the mic and try again. See this
+            // project's brief: reasonable-baseline error handling, not full error-recovery UX.
             resetMicState()
-        }, FAKE_TRANSCRIBE_DELAY_MS)
+        }
     }
 
     private fun resetMicState() {
         handler.removeCallbacksAndMessages(null)
+        if (micState == MicUiState.LISTENING) {
+            // The keyboard is going away (or switching to a new text field) mid-recording -
+            // abandon whatever's been captured so far rather than leaving AudioRecord/the mic
+            // held open with nothing waiting on the result.
+            TranscriptionEngine.cancelRecording()
+        }
         micState = MicUiState.IDLE
         listeningSeconds = 0
     }
@@ -278,10 +325,5 @@ class NasarFlowInputMethodService :
      */
     private fun onSwitchIme() {
         (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
-    }
-
-    private companion object {
-        const val FAKE_TRANSCRIBE_DELAY_MS = 700L
-        const val PLACEHOLDER_TRANSCRIPT = "[voice input pending – Whisper not wired up yet]"
     }
 }

@@ -75,6 +75,13 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
 
+    // sg.nasar.flow.audio.AudioRecorder (a live AudioRecord read loop) and
+    // sg.nasar.flow.engine.TranscriptionEngine (a blocking native whisper.cpp decode that must
+    // stay off the main thread) both need real structured concurrency/cancellation, not raw
+    // Thread+Handler - see the version catalog entry for the full justification.
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+
     testImplementation(libs.junit)
 
     androidTestImplementation(libs.androidx.junit)

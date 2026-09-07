@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- ModelManager (sg.nasar.flow.model) downloads the GGML model from a GitHub Release asset
+         over plain HTTPS - see that class's doc comment. Not needed for anything else; there is
+         no other networking anywhere in this app. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="true"

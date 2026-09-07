@@ -9,6 +9,12 @@ junit = "4.13.2"
 androidxJunit = "1.3.0"
 espressoCore = "3.7.0"
 savedstate = "1.5.0"
+# Backs sg.nasar.flow.audio.AudioRecorder (a live AudioRecord stream) and
+# sg.nasar.flow.engine.TranscriptionEngine (a blocking native whisper.cpp decode call that must
+# never run on the main thread) - structured concurrency/cancellation for exactly that
+# combination, not raw Thread+Handler, is why this was added. See README.md and
+# NasarFlowInputMethodService.kt, which previously used only a plain Handler.
+kotlinxCoroutines = "1.11.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -35,6 +41,10 @@ androidx-material3 = { group = "androidx.compose.material3", name = "material3" 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+# Supplies the Dispatchers.Main implementation (lifecycleScope/rememberCoroutineScope resolve to
+# this at runtime) - without it, Dispatchers.Main throws at first use.
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

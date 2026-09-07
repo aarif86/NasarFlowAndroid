@@ -75,5 +75,19 @@ jobs:
       - name: Build (unsigned debug)
         run: ./gradlew assembleDebug --stacktrace
 
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nasar-flow-debug-apk
+          # AGP's default output path for the ":app" module's debug variant - no
+          # productFlavors and no custom archivesName/output-file-naming anywhere in
+          # app/build.gradle.kts, so this is the standard, unmodified location.
+          # AGP self-signs debug builds with its own auto-generated debug keystore
+          # (~/.android/debug.keystore), so this APK installs directly on a real device
+          # with `adb install` - no manual signing setup needed, unlike the iOS
+          # sibling app's TestFlight signing story (see README.md).
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
       - name: Unit tests
         run: ./gradlew test --stacktrace
