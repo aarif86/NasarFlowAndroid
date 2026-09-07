@@ -8,7 +8,8 @@ plugins {
 
 android {
     namespace = "sg.nasar.flow.whisper"
-    compileSdk = 36
+    // Kept in lockstep with app/build.gradle.kts's compileSdk - see the comment there.
+    compileSdk = 37
 
     // Matches the NDK pinned in app/build.gradle.kts, so both modules build
     // against the exact same NDK toolchain.

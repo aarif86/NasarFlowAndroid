@@ -10,7 +10,12 @@ plugins {
 
 android {
     namespace = "sg.nasar.flow"
-    compileSdk = 36
+    // compileSdk is one step ahead of targetSdk on purpose: androidx.core/androidx.lifecycle
+    // already require compiling against API 37 (AAR metadata check), even though API 37 is
+    // still Beta and targetSdk/minSdk deliberately stay on the stable, GA API 36 baseline.
+    // compileSdk only affects which API stubs are visible at build time - it has no runtime
+    // effect on the app - so this is safe and doesn't opt the app into any beta behavior.
+    compileSdk = 37
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
