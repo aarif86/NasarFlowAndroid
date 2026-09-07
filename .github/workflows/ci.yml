@@ -1,0 +1,79 @@
+name: CI
+
+# This is the ONLY way this project gets built or verified - there is no local
+# Android Studio setup being relied on day-to-day, so CI is the real build, not
+# a formality. Every push to master gets an unsigned debug build plus the unit
+# test suite; workflow_dispatch runs the same two checks manually against any
+# branch (e.g. to sanity-check a branch before it merges to master).
+#
+# Branch is "master", not "main": that's this repo's actual default branch
+# (confirmed via `git symbolic-ref HEAD` / `git config init.defaultBranch` at
+# scaffold time), not a guess - update this trigger if the default branch is
+# ever renamed.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # whisper.cpp is brought in as a git submodule (JNI bridge work is
+          # landing in parallel) - recursive so any submodules *it* has come
+          # along too. Harmless no-op today if .gitmodules doesn't exist yet.
+          submodules: recursive
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          # AGP 9.4.0's own compatibility table lists JDK 17 as both the
+          # minimum and default JDK to run Gradle/AGP itself - see
+          # https://developer.android.com/build/releases/gradle-plugin
+          # (separate from the app's compileOptions/jvmTarget, also 17, in
+          # app/build.gradle.kts).
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        # Caches ~/.gradle/caches and the wrapper distribution between runs,
+        # and validates the checked-in gradle-wrapper.jar checksum. The actual
+        # Gradle version comes from gradle/wrapper/gradle-wrapper.properties
+        # (9.6.0), which matches AGP 9.4.0's required minimum/default - not
+        # overridden here.
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+        # This repo was authored on Windows, where git doesn't reliably track
+        # the Unix executable bit. Without this, "Permission denied" on
+        # ./gradlew is the single most common way a first Android CI run
+        # fails on a Linux runner.
+
+      # NDK/CMake availability for the whisper.cpp JNI bridge (native module,
+      # landing in parallel - see whisper/build.gradle.kts): no extra setup
+      # step is needed. GitHub's ubuntu-latest image (currently Ubuntu 24.04)
+      # ships Android NDK 27.3.13750724 (default), 28.2.13676358 and
+      # 29.0.14206865 side by side under $ANDROID_SDK_ROOT/ndk/, plus both a
+      # system CMake (3.31.6) and SDK-managed CMake packages (3.31.5, 4.1.2) -
+      # see actions/runner-images' Ubuntu2404-Readme.md. app/build.gradle.kts
+      # already pins ndkVersion = "28.2.13676358", one of the pre-installed
+      # versions, so AGP resolves it locally with nothing to download.
+
+      - name: Build (unsigned debug)
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Unit tests
+        run: ./gradlew test --stacktrace

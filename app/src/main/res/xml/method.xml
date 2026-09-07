@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Nasar Flow's declared IME configuration, referenced from the <service> entry for
+     NasarFlowInputMethodService in AndroidManifest.xml via
+     <meta-data android:name="android.view.im" android:resource="@xml/method" />.
+
+     Only one subtype is declared here on purpose. Nasar Flow's actual value proposition is
+     multilingual dictation (see the ":whisper" module and the existing iOS app), but that's a
+     property of what WhisperBridge transcribes speech INTO, inserted as plain text regardless of
+     subtype - imeSubtypeLocale below only describes the language of this skeleton's own on-screen
+     key row (plain ASCII quick keys) and would matter for a manual-typing dictionary/autocorrect,
+     neither of which exists yet. Revisit once/if real per-language key layouts are in scope.
+
+     android:settingsActivity points at the existing MainActivity, which is what the system's
+     Languages & input screen opens when the user taps the gear icon next to "Nasar Flow" - real
+     per-language dictation setup can move there once it exists; today MainActivity is a
+     placeholder screen (see MainActivity.kt), which is a harmless dead end, not a broken link.
+-->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="sg.nasar.flow.MainActivity">
+    <subtype
+        android:label="@string/ime_subtype_label_en_us"
+        android:imeSubtypeLocale="en_US"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true" />
+</input-method>

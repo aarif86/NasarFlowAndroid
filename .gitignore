@@ -1,0 +1,26 @@
+*.iml
+.gradle/
+local.properties
+.idea/
+.DS_Store
+.kotlin/
+
+# NOTE: unanchored (no leading slash) so this matches build/ under every
+# module (app/build/, whisper/build/), not just a repo-root one.
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+
+# Keystores
+*.jks
+*.keystore
+
+# Native / whisper.cpp build artifacts
+*.so
+
+# Model files are intentionally never committed (large binaries, fetched at runtime/build time)
+*.bin
+*.gguf
+/Models/

@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Nasar Flow</string>
+
+    <!-- IME (keyboard) strings - see sg.nasar.flow.keyboard.NasarFlowInputMethodService and
+         res/xml/method.xml. ime_name is the keyboard's own display name (matches the existing
+         iOS keyboard extension's name, same product); ime_subtype_label_en_us labels the single
+         declared subtype in system keyboard-switcher UI. -->
+    <string name="ime_name">Nasar Flow</string>
+    <string name="ime_subtype_label_en_us">English (US)</string>
+</resources>

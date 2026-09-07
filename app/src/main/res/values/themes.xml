@@ -1,0 +1,6 @@
+<resources>
+    <!-- Base platform theme. Compose (NasarFlowTheme) supplies the actual Material 3
+         color scheme and typography at runtime; this only backs the window before
+         Compose draws and needs no AppCompat/Material Components dependency. -->
+    <style name="Theme.NasarFlow" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
