@@ -24,3 +24,7 @@ captures/
 *.bin
 *.gguf
 /Models/
+
+# Scratch output from manual/local testing (downloaded APKs, emulator screenshots, thread
+# dumps) - never build artifacts meant to ship, just working files from a debugging session.
+/dist/
