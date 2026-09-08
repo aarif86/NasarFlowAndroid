@@ -33,6 +33,23 @@ android {
             path = file("src/main/cpp/CMakeLists.txt")
         }
     }
+
+    // AGP maps the Gradle "debug" build type to CMAKE_BUILD_TYPE=Debug for the native build by
+    // default, which skips CMakeLists.txt's -O3 block entirely (it's gated on
+    // `NOT CMAKE_BUILD_TYPE STREQUAL "Debug"`) - fine for typical app code, but this is a
+    // numerically-heavy inference library nobody steps through with a native debugger, and an
+    // unoptimized whisper.cpp/ggml build is dramatically slower (a real emulator test traced a
+    // ~27s clip taking 20+ minutes to decode - not hung, genuinely computing, just unoptimized).
+    // Force Release for the native side specifically, regardless of which Gradle build type
+    // (debug/release) is building it - this only affects the C/C++ compile flags, not whether
+    // the resulting .apk is debuggable, signable, minified, etc.
+    buildTypes.configureEach {
+        externalNativeBuild {
+            cmake {
+                arguments += "-DCMAKE_BUILD_TYPE=Release"
+            }
+        }
+    }
 }
 
 kotlin {
