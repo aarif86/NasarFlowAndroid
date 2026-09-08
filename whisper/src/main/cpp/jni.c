@@ -55,6 +55,16 @@ Java_sg_nasar_flow_whisper_WhisperBridge_initContext(
     struct whisper_context *context = whisper_init_from_file_with_params(
             model_path_chars, whisper_context_default_params());
 
+    // Diagnostic checkpoint, not decoration: a real on-emulator hang was traced (via a full
+    // ART thread dump, not guessed) to this exact thread parking in a futex_wait somewhere
+    // between the "Loading model from" line above and returning here - almost certainly
+    // inside whisper_init_from_file_with_params itself (ggml's own backend/thread-pool setup),
+    // since nothing in this file runs between them. If this line never appears after "Loading
+    // model from" on a real device, that confirms the hang is inside the vendored whisper.cpp
+    // call, not this JNI glue or the Kotlin/JNI boundary - if it DOES appear (even late), the
+    // call is just slow, not deadlocked, and the real problem is further down the chain.
+    LOGI("whisper_init_from_file_with_params returned, context=%p", (void *) context);
+
     if (context == NULL) {
         LOGE("Failed to load model from '%s'", model_path_chars);
     }

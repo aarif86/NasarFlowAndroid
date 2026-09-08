@@ -1,6 +1,7 @@
 package sg.nasar.flow.engine
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +42,8 @@ import sg.nasar.flow.whisper.WhisperBridge
  * details of that iOS-side orchestration).
  */
 object TranscriptionEngine {
+
+    private const val TAG = "TranscriptionEngine"
 
     sealed interface ReadyState {
         data object Ready : ReadyState
@@ -85,7 +88,14 @@ object TranscriptionEngine {
             }
 
             val path = ModelManager.modelFile(appContext).absolutePath
+            // Diagnostic checkpoints either side of the actual JNI call, not decoration: a real
+            // hang was traced on an emulator (full ART thread dump, not guessed) to this exact
+            // call never returning. If "calling" appears in logcat but "returned" never does on
+            // a real device, the hang is confirmed inside native code (see jni.c's own matching
+            // checkpoint) rather than anywhere in this Kotlin/coroutine layer.
+            Log.i(TAG, "Calling WhisperBridge.initContext($path)")
             val ptr = withContext(Dispatchers.Default) { WhisperBridge.initContext(path) }
+            Log.i(TAG, "WhisperBridge.initContext returned ptr=$ptr")
             if (ptr == 0L) {
                 ReadyState.LoadFailed("whisper.cpp could not load the model file at $path")
             } else {
