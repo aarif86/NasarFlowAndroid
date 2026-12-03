@@ -22,14 +22,31 @@ android {
         applicationId = "sg.nasar.flow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        // Play requires versionCode to rise with every upload. The release workflow passes the
+        // GitHub run number; local/debug builds fall back to 1.
+        versionCode = (System.getenv("NASARFLOW_VERSION_CODE") ?: "1").toInt()
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Upload-key signing, driven by environment variables so no secret lives in the repo. When
+    // they are absent (normal CI, local builds) the release build is simply unsigned.
+    val keystorePath = System.getenv("NASARFLOW_KEYSTORE_PATH")
+    signingConfigs {
+        if (!keystorePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("NASARFLOW_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NASARFLOW_KEY_ALIAS")
+                keyPassword = System.getenv("NASARFLOW_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
