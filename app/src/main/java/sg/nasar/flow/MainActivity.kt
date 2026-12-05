@@ -104,6 +104,7 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
     var modelState by remember { mutableStateOf<ModelUiState>(ModelUiState.Checking) }
     var recordingState by remember { mutableStateOf(RecordingUiState.IDLE) }
     var transcript by remember { mutableStateOf("") }
+    var rawTranscript by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(HistoryStore.load(context)) }
     var dictionary by remember { mutableStateOf(DictionaryStore.load(context)) }
     var hasMicPermission by remember {
@@ -183,6 +184,7 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
                             } else {
                                 // Dictionary fixes the text; the raw decode is kept in history.
                                 val fixed = DictionaryStore.apply(context.applicationContext, raw)
+                                rawTranscript = raw
                                 history = HistoryStore.add(
                                     context.applicationContext,
                                     HistoryItem(System.currentTimeMillis(), raw, fixed),
@@ -203,6 +205,7 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
         model = modelState,
         recording = recordingState,
         transcript = transcript,
+        rawTranscript = rawTranscript,
         hasMicPermission = hasMicPermission,
         history = history,
     )
@@ -217,7 +220,7 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
                 state = homeState,
                 onDownloadClick = ::onDownloadClick,
                 onMicClick = ::onMicClick,
-                onClearTranscript = { transcript = "" },
+                onClearTranscript = { transcript = ""; rawTranscript = "" },
                 modifier = Modifier.padding(inner),
             )
             AppTab.DICTIONARY -> DictionaryScreen(
