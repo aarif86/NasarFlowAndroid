@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,16 +18,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import sg.nasar.flow.engine.TranscriptionEngine
 import sg.nasar.flow.model.ModelManager
+import sg.nasar.flow.ui.AppNavigationBar
+import sg.nasar.flow.ui.AppTab
 import sg.nasar.flow.ui.home.HomeScreen
 import sg.nasar.flow.ui.home.HomeState
+import sg.nasar.flow.ui.settings.SettingsScreen
 import sg.nasar.flow.ui.theme.NasarFlowTheme
 
 /**
@@ -164,16 +170,31 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    HomeScreen(
-        state = HomeState(
-            model = modelState,
-            recording = recordingState,
-            transcript = transcript,
-            hasMicPermission = hasMicPermission,
-        ),
-        onDownloadClick = ::onDownloadClick,
-        onMicClick = ::onMicClick,
-        onClearTranscript = { transcript = "" },
-        modifier = modifier,
+    val homeState = HomeState(
+        model = modelState,
+        recording = recordingState,
+        transcript = transcript,
+        hasMicPermission = hasMicPermission,
     )
+    var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = { AppNavigationBar(selected = tab, onSelect = { tab = it }) },
+    ) { inner ->
+        when (tab) {
+            AppTab.HOME -> HomeScreen(
+                state = homeState,
+                onDownloadClick = ::onDownloadClick,
+                onMicClick = ::onMicClick,
+                onClearTranscript = { transcript = "" },
+                modifier = Modifier.padding(inner),
+            )
+            AppTab.SETTINGS -> SettingsScreen(
+                modelState = modelState,
+                onDownloadClick = ::onDownloadClick,
+                modifier = Modifier.padding(inner),
+            )
+        }
+    }
 }
