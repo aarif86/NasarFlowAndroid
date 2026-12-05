@@ -18,8 +18,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-/** Dictionary joins in a later slice, once it has real storage behind it. */
-enum class AppTab(val label: String) { HOME("Home"), SETTINGS("Settings") }
+enum class AppTab(val label: String) { HOME("Home"), DICTIONARY("Dictionary"), SETTINGS("Settings") }
 
 @Composable
 fun AppNavigationBar(selected: AppTab, onSelect: (AppTab) -> Unit) {
@@ -55,6 +54,15 @@ private fun TabIcon(tab: AppTab, color: Color) {
                     lineTo(w * 0.24f, w * 0.84f)
                     lineTo(w * 0.76f, w * 0.84f)
                     lineTo(w * 0.76f, w * 0.42f)
+                }
+                drawPath(p, color, style = stroke)
+            }
+            AppTab.DICTIONARY -> {
+                // open book: two pages and a spine
+                val p = Path().apply {
+                    moveTo(w * 0.5f, w * 0.24f); lineTo(w * 0.5f, w * 0.82f)
+                    moveTo(w * 0.5f, w * 0.24f); lineTo(w * 0.14f, w * 0.2f); lineTo(w * 0.14f, w * 0.78f); lineTo(w * 0.5f, w * 0.82f)
+                    moveTo(w * 0.5f, w * 0.24f); lineTo(w * 0.86f, w * 0.2f); lineTo(w * 0.86f, w * 0.78f); lineTo(w * 0.5f, w * 0.82f)
                 }
                 drawPath(p, color, style = stroke)
             }
