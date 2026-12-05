@@ -8,20 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,11 +21,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import sg.nasar.flow.engine.TranscriptionEngine
 import sg.nasar.flow.model.ModelManager
+import sg.nasar.flow.ui.home.HomeScreen
+import sg.nasar.flow.ui.home.HomeState
 import sg.nasar.flow.ui.theme.NasarFlowTheme
 
 /**
@@ -68,7 +57,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private sealed interface ModelUiState {
+internal sealed interface ModelUiState {
     data object Checking : ModelUiState
     data object NotDownloaded : ModelUiState
     data class Downloading(val bytesDownloaded: Long, val totalBytes: Long) : ModelUiState
@@ -78,7 +67,7 @@ private sealed interface ModelUiState {
     data class Failed(val message: String) : ModelUiState
 }
 
-private enum class RecordingUiState { IDLE, RECORDING, TRANSCRIBING }
+internal enum class RecordingUiState { IDLE, RECORDING, TRANSCRIBING }
 
 /**
  * No `@Preview` here on purpose, unlike `KeyboardScreen`'s pure-function previews: this screen's
@@ -175,93 +164,16 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(text = "Nasar Flow", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            text = "Real whisper.cpp transcription test – Singlish/English model",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-
-        HorizontalDivider()
-
-        ModelStatusSection(state = modelState, onDownloadClick = ::onDownloadClick)
-
-        HorizontalDivider()
-
-        Text(text = "Record", style = MaterialTheme.typography.titleMedium)
-        Button(
-            onClick = ::onMicClick,
-            enabled = modelState == ModelUiState.Ready && recordingState != RecordingUiState.TRANSCRIBING,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-        ) {
-            if (recordingState == RecordingUiState.TRANSCRIBING) {
-                CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
-            } else {
-                Text(
-                    when (recordingState) {
-                        RecordingUiState.IDLE -> "Tap to record"
-                        RecordingUiState.RECORDING -> "Tap to stop and transcribe"
-                        RecordingUiState.TRANSCRIBING -> "Transcribing…"
-                    }
-                )
-            }
-        }
-        if (!hasMicPermission) {
-            Text(
-                text = "Microphone permission is required to record.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-
-        if (transcript.isNotEmpty()) {
-            HorizontalDivider()
-            Text(text = "Transcript", style = MaterialTheme.typography.titleMedium)
-            Text(text = transcript, style = MaterialTheme.typography.bodyLarge)
-        }
-    }
-}
-
-@Composable
-private fun ModelStatusSection(state: ModelUiState, onDownloadClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = "Model", style = MaterialTheme.typography.titleMedium)
-        when (state) {
-            ModelUiState.Checking -> Text("Checking for a downloaded model…")
-
-            ModelUiState.NotDownloaded -> {
-                val sizeMb = ModelManager.MODEL_SIZE_BYTES / 1_000_000
-                Text("Not downloaded yet (~$sizeMb MB).")
-                OutlinedButton(onClick = onDownloadClick) { Text("Download model") }
-            }
-
-            is ModelUiState.Downloading -> {
-                val fraction = if (state.totalBytes > 0) {
-                    (state.bytesDownloaded.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                Text("Downloading… ${(fraction * 100).toInt()}%")
-                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-            }
-
-            ModelUiState.Verifying -> Text("Verifying checksum…")
-
-            ModelUiState.PreparingEngine -> Text("Loading model into whisper.cpp…")
-
-            ModelUiState.Ready -> Text("Ready.")
-
-            is ModelUiState.Failed -> {
-                Text("Failed: ${state.message}")
-                OutlinedButton(onClick = onDownloadClick) { Text("Retry download") }
-            }
-        }
-    }
+    HomeScreen(
+        state = HomeState(
+            model = modelState,
+            recording = recordingState,
+            transcript = transcript,
+            hasMicPermission = hasMicPermission,
+        ),
+        onDownloadClick = ::onDownloadClick,
+        onMicClick = ::onMicClick,
+        onClearTranscript = { transcript = "" },
+        modifier = modifier,
+    )
 }
