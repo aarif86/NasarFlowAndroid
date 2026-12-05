@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,6 +29,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,41 +47,44 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
 import sg.nasar.flow.ModelUiState
 import sg.nasar.flow.RecordingUiState
 import sg.nasar.flow.data.HistoryItem
 import sg.nasar.flow.model.ModelManager
-import sg.nasar.flow.ui.theme.GoldHighlight
-import sg.nasar.flow.ui.theme.GoldMid
+import sg.nasar.flow.ui.GroupCard
+import sg.nasar.flow.ui.LangBadge
+import sg.nasar.flow.ui.LargeTitle
+import sg.nasar.flow.ui.ListRow
+import sg.nasar.flow.ui.RowDivider
+import sg.nasar.flow.ui.SectionFooter
+import sg.nasar.flow.ui.SectionHeader
 import sg.nasar.flow.ui.theme.GoldSolid
+import sg.nasar.flow.ui.theme.GoldSolidTop
 import sg.nasar.flow.ui.theme.Terracotta
-import sg.nasar.flow.ui.theme.WordmarkStyle
 
 internal data class HomeState(
     val model: ModelUiState,
     val recording: RecordingUiState,
     val transcript: String,
+    val rawTranscript: String,
     val hasMicPermission: Boolean,
     val history: List<HistoryItem> = emptyList(),
 )
 
 /**
- * Home: wordmark, a setup card that only exists until the model is ready, the transcript card
- * with copy/share/clear, and one gold mic. Pure state in, events out; MainActivity owns the real
- * model/recording logic, which this redesign deliberately leaves untouched.
+ * Home: large title, a setup card until the model is ready, one record card (gold mic, result,
+ * Clean / Raw control) and a grouped history list. Pure state in, events out; MainActivity owns
+ * the real model/recording logic.
  */
 @Composable
 internal fun HomeScreen(
@@ -90,106 +98,47 @@ internal fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 16.dp),
     ) {
-        Text(
-            text = "Nasar Flow",
-            style = WordmarkStyle,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(vertical = 12.dp),
-        )
+        LargeTitle("Nasar Flow")
 
-        if (state.model == ModelUiState.Ready) {
-            ReadyChip()
-        } else {
+        if (state.model != ModelUiState.Ready) {
             SetupCard(state.model, onDownloadClick)
+            Box(Modifier.height(12.dp))
         }
 
-        TranscriptCard(
-            transcript = state.transcript,
-            recording = state.recording,
-            onClear = onClearTranscript,
-        )
+        RecordCard(state, onMicClick, onClearTranscript)
 
-        Spacer(Modifier.height(8.dp))
-        MicButton(
-            recording = state.recording,
-            enabled = state.model == ModelUiState.Ready,
-            onClick = onMicClick,
-        )
-        Text(
-            text = when (state.recording) {
-                RecordingUiState.IDLE -> "Tap to dictate"
-                RecordingUiState.RECORDING -> "Listening… tap to stop"
-                RecordingUiState.TRANSCRIBING -> "Transcribing…"
-            },
-            style = MaterialTheme.typography.labelLarge,
-            color = if (state.recording == RecordingUiState.RECORDING) {
-                MaterialTheme.colorScheme.tertiary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-        if (!state.hasMicPermission) {
-            Text(
-                text = "Nasar Flow will ask for microphone access the first time you record.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         HistorySection(state.history)
-        Text(
-            text = "Everything stays on your phone.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
-        )
-    }
-}
 
-@Composable
-private fun ReadyChip() {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.primaryContainer,
-    ) {
-        Text(
-            text = "Singlish / English model ready",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-        )
+        SectionFooter("Audio and text never leave this phone.")
+        Box(Modifier.height(24.dp))
     }
 }
 
 @Composable
 private fun SetupCard(state: ModelUiState, onDownloadClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "Set up dictation",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+    GroupCard {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Set up dictation", style = MaterialTheme.typography.titleMedium)
             when (state) {
                 ModelUiState.Checking -> Body("Checking for a downloaded model…")
                 ModelUiState.NotDownloaded -> {
                     val sizeMb = ModelManager.MODEL_SIZE_BYTES / 1_000_000
                     Body("Download the Singlish / English model once (~$sizeMb MB). After that, dictation works offline.")
-                    Button(onClick = onDownloadClick) { Text("Download model") }
+                    Button(onClick = onDownloadClick, modifier = Modifier.padding(top = 4.dp)) { Text("Download model") }
                 }
                 is ModelUiState.Downloading -> {
                     val fraction = if (state.totalBytes > 0) {
                         (state.bytesDownloaded.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f)
                     } else 0f
                     Body("Downloading… ${(fraction * 100).toInt()}%")
-                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primaryContainer,
+                    )
                 }
                 ModelUiState.Verifying -> Body("Verifying checksum…")
                 ModelUiState.PreparingEngine -> Body("Loading model into whisper.cpp…")
@@ -209,89 +158,154 @@ private fun SetupCard(state: ModelUiState, onDownloadClick: () -> Unit) {
 
 @Composable
 private fun Body(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun TranscriptCard(transcript: String, recording: RecordingUiState, onClear: () -> Unit) {
+private fun RecordCard(state: HomeState, onMicClick: () -> Unit, onClear: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val hasText = transcript.isNotEmpty()
+    val hasText = state.transcript.isNotEmpty()
+    val canSwitch = hasText && state.rawTranscript.isNotEmpty() && state.rawTranscript != state.transcript
+    var showRaw by remember { mutableStateOf(false) }
+    val shown = if (showRaw && canSwitch) state.rawTranscript else state.transcript
+
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            MicButton(
+                recording = state.recording,
+                enabled = state.model == ModelUiState.Ready,
+                onClick = onMicClick,
+            )
             Text(
-                text = if (hasText) transcript else when (recording) {
-                    RecordingUiState.IDLE -> "Tap the mic and start speaking."
-                    RecordingUiState.RECORDING -> "Listening…"
+                text = when (state.recording) {
+                    RecordingUiState.IDLE -> "Tap to dictate · Singlish"
+                    RecordingUiState.RECORDING -> "Listening… tap to stop"
                     RecordingUiState.TRANSCRIBING -> "Transcribing…"
                 },
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (hasText) {
-                    MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (state.recording == RecordingUiState.RECORDING) {
+                    MaterialTheme.colorScheme.tertiary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.padding(top = 14.dp),
             )
-            if (hasText) {
-                val words = transcript.trim().split(Regex("\\s+")).size
+            if (!state.hasMicPermission) {
                 Text(
-                    text = "$words ${if (words == 1) "word" else "words"}",
-                    style = MaterialTheme.typography.labelMedium,
+                    "Nasar Flow asks for microphone access the first time you record.",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        scope.launch {
-                            clipboard.setClipEntry(
-                                ClipData.newPlainText("Nasar Flow transcript", transcript).toClipEntry()
-                            )
-                        }
-                    }) { Text("Copy") }
-                    TextButton(onClick = {
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, transcript)
-                        }
-                        context.startActivity(Intent.createChooser(send, "Share transcript"))
-                    }) { Text("Share") }
-                    TextButton(onClick = onClear) { Text("Clear") }
+            }
+            if (hasText) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 18.dp, bottom = 14.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LangBadge("SG")
+                        val words = shown.trim().split(Regex("\\s+")).size
+                        Text(
+                            "Just now · $words ${if (words == 1) "word" else "words"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(shown, style = MaterialTheme.typography.bodyLarge)
+                    if (canSwitch) {
+                        Segmented(
+                            options = listOf("Clean", "Raw"),
+                            selected = if (showRaw) 1 else 0,
+                            onSelect = { showRaw = it == 1 },
+                        )
+                    }
+                    Row {
+                        TextButton(onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(ClipData.newPlainText("Nasar Flow transcript", shown).toClipEntry())
+                            }
+                        }) { Text("Copy", color = MaterialTheme.colorScheme.secondary) }
+                        TextButton(onClick = {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shown)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Share transcript"))
+                        }) { Text("Share", color = MaterialTheme.colorScheme.secondary) }
+                        TextButton(onClick = onClear) { Text("Clear", color = MaterialTheme.colorScheme.secondary) }
+                    }
                 }
             }
         }
     }
 }
 
+/** Two-option segmented control (Clean / Raw), styled like the native one. */
+@Composable
+private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (on) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
+                    .clickable { onSelect(i) }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 /**
- * The one gold mic: a 88dp gold-gradient disc inside a soft halo. Recording turns it terracotta
- * with a stop square. The mic glyph is drawn on a Canvas so no icon library is needed.
+ * The one gold mic: 84dp gold disc inside a soft ring. Recording turns it terracotta with a
+ * stop square. The mic glyph is drawn on a Canvas so no icon library is needed.
  */
 @Composable
 private fun MicButton(recording: RecordingUiState, enabled: Boolean, onClick: () -> Unit) {
     val recordingNow = recording == RecordingUiState.RECORDING
     val busy = recording == RecordingUiState.TRANSCRIBING
     val fill = if (recordingNow) {
-        Brush.linearGradient(listOf(Color(0xFFC4584A), Terracotta))
+        Brush.verticalGradient(listOf(Color(0xFFB4483A), Terracotta))
     } else {
-        Brush.linearGradient(listOf(GoldHighlight, GoldMid, GoldSolid))
+        Brush.verticalGradient(listOf(GoldSolidTop, GoldSolid))
     }
-    val haloColor = (if (recordingNow) Terracotta else GoldMid).copy(alpha = if (enabled) 0.18f else 0.08f)
+    val ring = (if (recordingNow) MaterialTheme.colorScheme.tertiary else GoldSolid)
+        .copy(alpha = if (enabled) 0.16f else 0.08f)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(132.dp)
+            .size(112.dp)
             .clip(CircleShape)
-            .background(haloColor)
+            .background(ring)
             .clickable(
                 enabled = enabled && !busy,
                 interactionSource = remember { MutableInteractionSource() },
@@ -311,21 +325,15 @@ private fun MicButton(recording: RecordingUiState, enabled: Boolean, onClick: ()
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(92.dp)
+                .size(84.dp)
                 .clip(CircleShape)
                 .background(fill)
-                .background(Color.Black.copy(alpha = if (enabled) 0f else 0.25f)),
+                .background(Color.Black.copy(alpha = if (enabled) 0f else 0.22f)),
         ) {
-            if (busy) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(32.dp),
-                    strokeWidth = 3.dp,
-                    color = Color.White,
-                )
-            } else if (recordingNow) {
-                Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color.White))
-            } else {
-                MicGlyph()
+            when {
+                busy -> CircularProgressIndicator(Modifier.size(30.dp), strokeWidth = 3.dp, color = Color.White)
+                recordingNow -> Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(Color.White))
+                else -> MicGlyph()
             }
         }
     }
@@ -337,14 +345,12 @@ private fun MicGlyph() {
         val w = size.width
         val h = size.height
         val stroke = Stroke(width = w * 0.075f, cap = StrokeCap.Round)
-        // capsule
         drawRoundRect(
             color = Color.White,
             topLeft = Offset(w * 0.35f, h * 0.04f),
             size = Size(w * 0.30f, h * 0.52f),
             cornerRadius = CornerRadius(w * 0.15f, w * 0.15f),
         )
-        // cradle arc
         drawArc(
             color = Color.White,
             startAngle = 0f,
@@ -354,7 +360,6 @@ private fun MicGlyph() {
             size = Size(w * 0.60f, h * 0.52f),
             style = stroke,
         )
-        // stem + base
         drawLine(Color.White, Offset(w * 0.5f, h * 0.74f), Offset(w * 0.5f, h * 0.92f), stroke.width, StrokeCap.Round)
         drawLine(Color.White, Offset(w * 0.34f, h * 0.94f), Offset(w * 0.66f, h * 0.94f), stroke.width, StrokeCap.Round)
     }
@@ -367,40 +372,43 @@ private fun HistorySection(items: List<HistoryItem>) {
     val fmtTime = remember { java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()) }
     val today = remember { dayStart(System.currentTimeMillis()) }
     val groups = items.groupBy { dayStart(it.timeMillis) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        groups.forEach { (day, list) ->
-            Text(
-                text = when (day) {
-                    today -> "Today"
-                    today - 86_400_000L -> "Yesterday"
-                    else -> fmtDay.format(java.util.Date(day))
-                },
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            list.forEach { item ->
+    groups.forEach { (day, list) ->
+        SectionHeader(
+            when (day) {
+                today -> "Earlier today"
+                today - 86_400_000L -> "Yesterday"
+                else -> fmtDay.format(java.util.Date(day))
+            }
+        )
+        GroupCard {
+            list.forEachIndexed { i, item ->
                 var showRaw by remember { mutableStateOf(false) }
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                val differs = item.raw != item.text
+                if (i > 0) RowDivider()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(if (differs) Modifier.clickable { showRaw = !showRaw } else Modifier)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (showRaw) item.raw else item.text, style = MaterialTheme.typography.bodyLarge)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                fmtTime.format(java.util.Date(item.timeMillis)),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (item.raw != item.text) {
-                                TextButton(onClick = { showRaw = !showRaw }) { Text(if (showRaw) "Show corrected" else "Show raw") }
-                            }
-                        }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            if (showRaw) item.raw else item.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = if (showRaw) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            fmtTime.format(java.util.Date(item.timeMillis)) +
+                                " · On device" +
+                                if (differs) (if (showRaw) " · Raw, tap for clean" else " · Tap for raw") else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                    LangBadge("SG")
                 }
             }
         }
