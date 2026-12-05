@@ -340,8 +340,8 @@ private fun MicButton(recording: RecordingUiState, enabled: Boolean, onClick: ()
 }
 
 @Composable
-private fun MicGlyph() {
-    Canvas(Modifier.size(34.dp)) {
+internal fun MicGlyph(size: androidx.compose.ui.unit.Dp = 34.dp) {
+    Canvas(Modifier.size(size)) {
         val w = size.width
         val h = size.height
         val stroke = Stroke(width = w * 0.075f, cap = StrokeCap.Round)
