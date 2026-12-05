@@ -10,11 +10,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,7 +87,7 @@ fun NasarFlowKeyboardScreen(
 @Composable
 private fun MicRow(state: MicUiState, seconds: Int, onClick: () -> Unit) {
     val label = when (state) {
-        MicUiState.IDLE -> "🎤  Tap to speak"
+        MicUiState.IDLE -> "Tap to speak"
         MicUiState.LISTENING -> "●  Listening… ${seconds}s – tap to stop"
         MicUiState.TRANSCRIBING -> "Transcribing…"
     }
@@ -98,10 +99,11 @@ private fun MicRow(state: MicUiState, seconds: Int, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         enabled = state != MicUiState.TRANSCRIBING,
+        shape = RoundedCornerShape(50),
         colors = ButtonDefaults.buttonColors(containerColor = containerColor),
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp),
+            .height(48.dp),
     ) {
         if (state == MicUiState.TRANSCRIBING) {
             CircularProgressIndicator(
@@ -154,11 +156,15 @@ private fun BottomRow(
 
 @Composable
 private fun KeyButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(
+    FilledTonalButton(
         onClick = onClick,
         modifier = modifier.height(42.dp),
+        shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(0.dp),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
     ) {
         Text(text = label, fontSize = 15.sp)
     }

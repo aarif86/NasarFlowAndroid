@@ -31,6 +31,8 @@ import sg.nasar.flow.model.ModelManager
 import sg.nasar.flow.ui.AppNavigationBar
 import sg.nasar.flow.ui.AppTab
 import sg.nasar.flow.ui.home.HomeScreen
+import sg.nasar.flow.ui.onboarding.Onboarding
+import sg.nasar.flow.ui.onboarding.OnboardingScreen
 import sg.nasar.flow.ui.home.HomeState
 import sg.nasar.flow.ui.settings.SettingsScreen
 import sg.nasar.flow.ui.theme.NasarFlowTheme
@@ -56,7 +58,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             NasarFlowTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    TranscribeTestScreen()
+                    val context = LocalContext.current
+                    var onboarded by remember { mutableStateOf(Onboarding.isDone(context)) }
+                    if (onboarded) {
+                        TranscribeTestScreen()
+                    } else {
+                        OnboardingScreen(onFinish = {
+                            Onboarding.markDone(context)
+                            onboarded = true
+                        })
+                    }
                 }
             }
         }
