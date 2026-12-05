@@ -30,6 +30,10 @@ import sg.nasar.flow.engine.TranscriptionEngine
 import sg.nasar.flow.model.ModelManager
 import sg.nasar.flow.ui.AppNavigationBar
 import sg.nasar.flow.ui.AppTab
+import sg.nasar.flow.data.DictionaryStore
+import sg.nasar.flow.data.HistoryItem
+import sg.nasar.flow.data.HistoryStore
+import sg.nasar.flow.ui.dictionary.DictionaryScreen
 import sg.nasar.flow.ui.home.HomeScreen
 import sg.nasar.flow.ui.onboarding.Onboarding
 import sg.nasar.flow.ui.onboarding.OnboardingScreen
@@ -100,6 +104,8 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
     var modelState by remember { mutableStateOf<ModelUiState>(ModelUiState.Checking) }
     var recordingState by remember { mutableStateOf(RecordingUiState.IDLE) }
     var transcript by remember { mutableStateOf("") }
+    var history by remember { mutableStateOf(HistoryStore.load(context)) }
+    var dictionary by remember { mutableStateOf(DictionaryStore.load(context)) }
     var hasMicPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -171,7 +177,19 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
                 scope.launch {
                     val result = TranscriptionEngine.stopAndTranscribe()
                     transcript = result.fold(
-                        onSuccess = { text -> text.ifBlank { "(no speech detected)" } },
+                        onSuccess = { raw ->
+                            if (raw.isBlank()) {
+                                "(no speech detected)"
+                            } else {
+                                // Dictionary fixes the text; the raw decode is kept in history.
+                                val fixed = DictionaryStore.apply(context.applicationContext, raw)
+                                history = HistoryStore.add(
+                                    context.applicationContext,
+                                    HistoryItem(System.currentTimeMillis(), raw, fixed),
+                                )
+                                fixed
+                            }
+                        },
                         onFailure = { e -> "Transcription failed: ${e.message}" },
                     )
                     recordingState = RecordingUiState.IDLE
@@ -186,6 +204,7 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
         recording = recordingState,
         transcript = transcript,
         hasMicPermission = hasMicPermission,
+        history = history,
     )
     var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     Scaffold(
@@ -199,6 +218,14 @@ private fun TranscribeTestScreen(modifier: Modifier = Modifier) {
                 onDownloadClick = ::onDownloadClick,
                 onMicClick = ::onMicClick,
                 onClearTranscript = { transcript = "" },
+                modifier = Modifier.padding(inner),
+            )
+            AppTab.DICTIONARY -> DictionaryScreen(
+                entries = dictionary,
+                onChange = {
+                    dictionary = it
+                    DictionaryStore.save(context.applicationContext, it)
+                },
                 modifier = Modifier.padding(inner),
             )
             AppTab.SETTINGS -> SettingsScreen(

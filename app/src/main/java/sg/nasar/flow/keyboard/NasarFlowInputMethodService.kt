@@ -252,7 +252,9 @@ class NasarFlowInputMethodService :
         activeJob = lifecycleScope.launch {
             val result = TranscriptionEngine.stopAndTranscribe()
             result.onSuccess { text ->
-                if (text.isNotBlank()) currentInputConnection?.commitText(text, 1)
+                if (text.isNotBlank()) {
+                    currentInputConnection?.commitText(sg.nasar.flow.data.DictionaryStore.apply(applicationContext, text), 1)
+                }
             }
             // A failure (e.g. native transcription threw) is deliberately silent beyond this -
             // no crash, nothing inserted, the user can just tap the mic and try again. See this

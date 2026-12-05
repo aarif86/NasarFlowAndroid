@@ -50,10 +50,14 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import sg.nasar.flow.ModelUiState
 import sg.nasar.flow.RecordingUiState
+import sg.nasar.flow.data.HistoryItem
 import sg.nasar.flow.model.ModelManager
 import sg.nasar.flow.ui.theme.GoldHighlight
 import sg.nasar.flow.ui.theme.GoldMid
@@ -66,6 +70,7 @@ internal data class HomeState(
     val recording: RecordingUiState,
     val transcript: String,
     val hasMicPermission: Boolean,
+    val history: List<HistoryItem> = emptyList(),
 )
 
 /**
@@ -134,6 +139,7 @@ internal fun HomeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        HistorySection(state.history)
         Text(
             text = "Everything stays on your phone.",
             style = MaterialTheme.typography.bodySmall,
@@ -352,4 +358,60 @@ private fun MicGlyph() {
         drawLine(Color.White, Offset(w * 0.5f, h * 0.74f), Offset(w * 0.5f, h * 0.92f), stroke.width, StrokeCap.Round)
         drawLine(Color.White, Offset(w * 0.34f, h * 0.94f), Offset(w * 0.66f, h * 0.94f), stroke.width, StrokeCap.Round)
     }
+}
+
+@Composable
+private fun HistorySection(items: List<HistoryItem>) {
+    if (items.isEmpty()) return
+    val fmtDay = remember { java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault()) }
+    val fmtTime = remember { java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()) }
+    val today = remember { dayStart(System.currentTimeMillis()) }
+    val groups = items.groupBy { dayStart(it.timeMillis) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        groups.forEach { (day, list) ->
+            Text(
+                text = when (day) {
+                    today -> "Today"
+                    today - 86_400_000L -> "Yesterday"
+                    else -> fmtDay.format(java.util.Date(day))
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            list.forEach { item ->
+                var showRaw by remember { mutableStateOf(false) }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (showRaw) item.raw else item.text, style = MaterialTheme.typography.bodyLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                fmtTime.format(java.util.Date(item.timeMillis)),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (item.raw != item.text) {
+                                TextButton(onClick = { showRaw = !showRaw }) { Text(if (showRaw) "Show corrected" else "Show raw") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun dayStart(millis: Long): Long {
+    val c = java.util.Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }
+    return c.timeInMillis
 }
